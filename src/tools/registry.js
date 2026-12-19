@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { invalidRequest, notFound } from '../errors.js';
+
+const registry = new Map();
+
+export function defineTool(tool) {
+  if (registry.has(tool.name)) {
+    throw new Error(`duplicate tool: ${tool.name}`);
+  }
+  registry.set(tool.name, tool);
+  return tool;
+}
+
+export function listTools() {
+  return [...registry.values()].map(({ name, description, argsSchema }) => ({
+    name,
+    description,
+    parameters: z.toJSONSchema(argsSchema, { io: 'input' }),
+  }));
+}
+
+const describeIssues = (issues) =>
+  issues
+    .map((issue) => {
+      const field = issue.path.join('.');
+      return field === '' ? issue.message : `${field}: ${issue.message}`;
+    })
+    .join('; ');
+
+function readArgs(tool, args) {
+  const result = tool.argsSchema.safeParse(args);
+  if (!result.success) {
+    throw invalidRequest(`Invalid arguments for ${tool.name}: ${describeIssues(result.error.issues)}`);
+  }
+  return result.data;
+}
+
+export async function runTool(name, { callerId, role, args }) {
+  const tool = registry.get(name);
+  if (tool === undefined) {
+    throw notFound(`There is no tool called "${name}". Use GET /tools to see the available tools.`);
+  }
+  return tool.handler({ callerId, role, args: readArgs(tool, args) });
+}

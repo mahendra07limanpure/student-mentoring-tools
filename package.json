@@ -1,0 +1,19 @@
+{
+  "name": "alcovia-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tool layer for the Alcovia assistant: eight permission-checked tools over the Alcovia dataset",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test --test-concurrency=1"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "zod": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
