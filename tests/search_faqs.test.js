@@ -67,6 +67,8 @@ test('a question with no matching entry is an empty list, not a guess', async ()
 // The matcher is the easiest thing here to quietly break, so the whole contract
 // lives in one table: the answer a real question must reach, or nothing at all.
 const EXPECTED = [
+  ['what is the programme', 'F001'],
+  ['what does alcovia do', 'F001'],
   ['how long is a mentor session', 'F004'],
   ['what is the refund policy', 'F018'],
   ['how do I reschedule a session', 'F017'],
@@ -124,10 +126,15 @@ test('a question the FAQs do not answer returns nothing, never the nearest entry
   }
 });
 
-test('generic words alone are too weak to match anything', async () => {
-  for (const query of ['programme', 'session', 'mentor', 'child', 'alcovia programme']) {
+test('a generic word matches only when every content word of the query is in the question', async () => {
+  // "what is the programme" keeps only the generic word "programme": F001's question
+  // contains it, so the definition answers the question.
+  assert.equal(idsOf((await search('what is the programme')).body)[0], 'F001');
+  assert.equal(idsOf((await search('what does alcovia do')).body)[0], 'F001');
+  // A generic word plus a word no FAQ asks about still matches nothing.
+  for (const query of ['programme cost', 'mentor salary', 'session weather', 'child']) {
     const { body } = await search(query);
-    assert.deepEqual(body.data.results, [], `${query} is only generic words`);
+    assert.deepEqual(body.data.results, [], `${query} should have no answer`);
   }
 });
 

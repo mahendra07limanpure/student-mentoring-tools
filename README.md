@@ -33,7 +33,7 @@ npm test           # 144 tests, node:test
 - **No false history:** a passed `scheduled` session reports **`completed`** if the mentor wrote a summary and **`unconfirmed`** if not; filtering and refusal agree.
 - **The roadmap is never rewritten.** A progress log newer than `roadmap.updated_at` that contradicts a milestone (ST002's "Build the first prototype") adds `warnings` naming the milestone and log entry; absent when there is nothing to warn about.
 - **Newest FAQ wins:** when two entries share a normalised question, only the newest (F017, F018) is returned.
-- **FAQ matching:** the query's rarest content word must appear in an entry's question, so "how much notice do I need to reschedule" finds F017, while "session" alone finds nothing. Light stemming and synonyms (move/postpone/shift → reschedule, money back → refund) handle phrasing; answers are ranked by matched words. Money words are not synonyms — no FAQ states a price.
+- **FAQ matching:** the query's rarest content word must appear in an entry's question; a query of only generic words matches a question only when that question contains all of them. Light stemming and synonyms (move/postpone/shift → reschedule, money back → refund) handle wording; results rank by matched words. Money words are not synonyms — no FAQ states a price.
 
 ## Known limits
 

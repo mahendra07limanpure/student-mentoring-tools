@@ -122,8 +122,7 @@ export function withoutSuperseded(faqs) {
 
 /**
  * The word a query hangs on: the rarest content word that some FAQ actually asks
- * about. "reschedule"/"refund" pin the question down; "session"/"mentor" never do,
- * and a query made only of generic or unknown words has no answer at all.
+ * about. "reschedule"/"refund" pin the question down; "session"/"mentor" never do.
  */
 const gateTokenOf = (faqs, tokens) => {
   const questions = faqs.map(questionTokensOf);
@@ -139,19 +138,53 @@ const gateTokenOf = (faqs, tokens) => {
   return candidates[0].token;
 };
 
+/**
+ * A query built only from generic words ("what is the programme") has no strong
+ * word to hang on, so it may only reach an entry whose question contains every
+ * content word of the query. "the programme cost" therefore still finds nothing.
+ */
+const genericMatches = (faqs, tokens) => {
+  const asked = [...new Set(tokens)];
+  if (asked.length === 0) {
+    return [];
+  }
+  return faqs.filter((faq) => {
+    const words = questionTokensOf(faq);
+    return asked.every((token) => words.has(token));
+  });
+};
+
+/** How many specific words of an entry's question the query did not mention. */
+const unmatchedSpecific = (faq, tokens) => {
+  const asked = new Set(tokens);
+  return [...questionTokensOf(faq)].filter((word) => !asked.has(word) && !GENERIC.has(word)).length;
+};
+
 export function rankFaqs(faqs, query) {
   const tokens = tokensOf(query);
   const entries = withoutSuperseded(faqs);
   const gate = gateTokenOf(entries, tokens);
-  if (gate === null) {
-    return [];
-  }
-  return entries
-    .filter((faq) => questionTokensOf(faq).has(gate))
-    .map((faq) => ({ faq, score: scoreOf(faq, tokens), coverage: coverageOf(faq, tokens) }))
+  const matched = gate === null ? genericMatches(entries, tokens) : entries.filter((faq) => questionTokensOf(faq).has(gate));
+  // With no strong word to hang on, the question that asks the least beyond the
+  // query comes first: "what does alcovia do" reaches the definition, not a
+  // question that merely mentions Alcovia among three other things.
+  const specificFirst = gate === null;
+  return matched
+    .map((faq) => ({
+      faq,
+      score: scoreOf(faq, tokens),
+      coverage: coverageOf(faq, tokens),
+      unmatched: unmatchedSpecific(faq, tokens),
+    }))
     .sort((left, right) => {
+      if (specificFirst && left.unmatched !== right.unmatched) {
+        return left.unmatched - right.unmatched;
+      }
       if (left.score !== right.score) {
         return right.score - left.score;
+      }
+      if (left.unmatched !== right.unmatched) {
+        return left.unmatched - right.unmatched;
       }
       if (left.coverage !== right.coverage) {
         return right.coverage - left.coverage;
