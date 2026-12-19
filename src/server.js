@@ -28,7 +28,9 @@ export function createApp() {
   app.use(express.json({ limit: '64kb', type: () => true }));
 
   app.get('/tools', (req, res) => {
-    res.json({ ok: true, data: { tools: listTools() } });
+    const tools = listTools();
+    // The same list under both readings of the brief: inside the envelope and beside it.
+    res.json({ ok: true, data: { tools }, tools });
   });
 
   app.post('/tools/:name', async (req, res) => {

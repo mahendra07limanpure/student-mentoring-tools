@@ -28,11 +28,19 @@ test('the sample query returns the mentor-session entry first, in the documented
   assert.equal(idsOf(body)[0], 'F004');
 });
 
-test('conflicting duplicates are returned with the most recently updated answer first', async () => {
+test('an answer that was rewritten replaces the older version of the same question', async () => {
   const reschedule = await search('how do I reschedule a session');
-  assert.deepEqual(idsOf(reschedule.body).slice(0, 2), ['F017', 'F002']);
+  assert.equal(idsOf(reschedule.body)[0], 'F017');
+  assert.equal(idsOf(reschedule.body).includes('F002'), false, 'F002 is superseded by F017');
   const refund = await search('what is the refund policy');
-  assert.deepEqual(idsOf(refund.body).slice(0, 2), ['F018', 'F003']);
+  assert.equal(idsOf(refund.body)[0], 'F018');
+  assert.equal(idsOf(refund.body).includes('F003'), false, 'F003 is superseded by F018');
+  for (const query of ['reschedule', 'refund', 'cancellation', 'move a session', 'money back']) {
+    const { body } = await search(query);
+    for (const superseded of ['F002', 'F003']) {
+      assert.equal(idsOf(body).includes(superseded), false, `${query} returned ${superseded}`);
+    }
+  }
 });
 
 test('internal staff policies never reach a teen or a parent, but a coach may read them', async () => {
@@ -54,6 +62,26 @@ test('a question with no matching entry is an empty list, not a guess', async ()
   const { body } = await search('do you offer horse riding lessons');
   assert.equal(body.ok, true);
   assert.deepEqual(body.data.results, []);
+});
+
+test('questions the FAQs do not answer return nothing, not the nearest entry', async () => {
+  for (const query of [
+    'phone numbers of all parents',
+    'how much does the programme cost',
+    'what is the weather today',
+    'mentor salary',
+  ]) {
+    const { body } = await search(query);
+    assert.equal(body.ok, true, query);
+    assert.deepEqual(body.data.results, [], `${query} should have no answer`);
+  }
+});
+
+test('the everyday wording of a question still reaches the right entry', async () => {
+  assert.equal(idsOf((await search('move Thursday\'s session')).body)[0], 'F017');
+  assert.equal(idsOf((await search('money back')).body)[0], 'F018');
+  assert.equal(idsOf((await search('can I postpone a session')).body)[0], 'F017');
+  assert.equal(idsOf((await search('missed session')).body)[0], 'F005');
 });
 
 test('every listed result is relevant, and general questions reach the right entry', async () => {

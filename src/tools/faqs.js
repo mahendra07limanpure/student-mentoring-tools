@@ -14,17 +14,19 @@ defineTool({
     'Use it for general programme questions: sessions and their length, rescheduling and cancellation rules, refunds and payments, the app, workshops, roadmaps, breaks, certificates. ' +
     'Do not use it for anything about one student\'s own data; use the student tools for that. ' +
     'Pass a short natural-language query, for example "how long is a mentor session". ' +
-    'Answers that appear twice are returned newest first, so quote the first one; older duplicates below it are out of date. ' +
+    'When an answer was rewritten, only the newest version is returned: an older answer to the same question is never shown. ' +
     'Internal staff policies are only returned when a coach asks. ' +
-    'An empty result list means the programme has no answer for that question, so say you do not know instead of guessing. ' +
+    'An empty result list means the FAQs do not cover the question, so say that you do not have an answer for it rather than guessing, ' +
+    'and offer to ask the student\'s coach through escalate_to_coach. ' +
     '"needs_clarification" means the query contained no searchable words and a real question is needed.',
-  argsSchema: z.object({
-    query: z
-      .string()
-      .trim()
-      .max(300)
-      .describe('The user\'s question or its key words, e.g. "reschedule a session" or "refund policy".'),
-  }),
+  argsSchema: z
+    .object({
+      query: z
+        .string()
+        .trim()
+        .max(300)
+        .describe('The user\'s question or its key words, e.g. "reschedule a session" or "refund policy".'),
+    }),
   handler: ({ callerId, role, args }) => {
     const caller = resolveCaller({ callerId, role });
     if (tokensOf(args.query).length === 0) {

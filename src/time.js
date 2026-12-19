@@ -26,6 +26,13 @@ const clockFormat = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
+const minuteFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 export const now = () => new Date(db().meta.now);
 
 const isValidCalendarDate = (year, month, day) => {
@@ -88,6 +95,28 @@ export function parseInstant(value) {
 }
 
 export const calendarDate = (instant) => calendarFormat.format(instant);
+
+export const istMinutes = (instant) => {
+  const parts = Object.fromEntries(minuteFormat.formatToParts(instant).map((part) => [part.type, part.value]));
+  return Number(parts.hour) * 60 + Number(parts.minute);
+};
+
+const CLOCK = /[T ]\d{2}:\d{2}/;
+
+/**
+ * A date and time, plus whether the caller actually gave a time of day.
+ * "2026-12-28" has a date but no time, so it must never be read as midnight.
+ */
+export function parseDateTime(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const instant = parseInstant(value);
+  if (instant === null) {
+    return null;
+  }
+  return { instant, hasTime: CLOCK.test(value.trim()) };
+}
 
 const isValidIsoDate = (text) => {
   const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) ?? [];

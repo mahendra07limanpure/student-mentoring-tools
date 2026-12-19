@@ -7,7 +7,9 @@ export function defineTool(tool) {
   if (registry.has(tool.name)) {
     throw new Error(`duplicate tool: ${tool.name}`);
   }
-  registry.set(tool.name, tool);
+  // The arguments are an exact contract: an unknown key is a mistake to reject,
+  // never something to quietly drop. Enforced once, for every tool, here.
+  registry.set(tool.name, { ...tool, argsSchema: tool.argsSchema.strict() });
   return tool;
 }
 

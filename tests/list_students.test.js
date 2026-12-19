@@ -91,8 +91,9 @@ test('a caller id used with the wrong role is forbidden', async () => {
   }
 });
 
-test('a caller id in lower case still identifies the same person', async () => {
+test('a caller id in lower case is a different, unknown caller', async () => {
   const { body } = await api.call('list_students', 'st001', 'teen');
-  assert.equal(body.ok, true);
-  assert.deepEqual(idsOf(body), ['ST001']);
+  assert.equal(body.ok, false);
+  assert.equal(body.error.code, 'forbidden');
+  assert.equal(body.data, undefined);
 });

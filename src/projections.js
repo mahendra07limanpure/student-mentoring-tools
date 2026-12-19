@@ -1,3 +1,5 @@
+import { effectiveStatus } from './sessions.js';
+
 export const toStudentSummary = (student) => ({
   student_id: student.student_id,
   name: student.name,
@@ -13,7 +15,7 @@ export const toSession = (session) => ({
   mentor_name: session.mentor_name,
   start: session.start,
   duration_min: session.duration_min,
-  status: session.status,
+  status: effectiveStatus(session),
   summary: session.summary_for_family === '' || session.summary_for_family == null ? null : session.summary_for_family,
 });
 

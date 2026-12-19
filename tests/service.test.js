@@ -17,11 +17,19 @@ before(async () => {
 
 after(() => api.close());
 
-test('GET /tools answers with the tool list envelope', async () => {
+test('GET /tools answers with the tool list under both readings of the brief', async () => {
   const { status, body } = await api.get('/tools');
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   assert.ok(Array.isArray(body.data.tools));
+  assert.ok(Array.isArray(body.tools), 'the list is also available outside the envelope');
+  assert.deepEqual(body.tools, body.data.tools);
+  assert.equal(body.tools.length, 8);
+  for (const tool of body.tools) {
+    assert.equal(typeof tool.name, 'string');
+    assert.equal(typeof tool.description, 'string');
+    assert.equal(tool.parameters.type, 'object');
+  }
 });
 
 test('POST /reset reports success and leaves the original data files untouched', async () => {

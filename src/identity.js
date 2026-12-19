@@ -1,11 +1,16 @@
 import { forbidden, notFound } from './errors.js';
 import { db } from './store.js';
 
+/**
+ * Data normalisation only: some rows are written against a lower-cased id.
+ * It is never used to look up the caller or the student they named, because an
+ * id only identifies somebody when it matches exactly.
+ */
 export const normalizeId = (value) => value.trim().toUpperCase();
 
 const findById = (rows, key, id) => rows.find((row) => row[key] === id);
 
-export const findStudent = (studentId) => findById(db().students, 'student_id', normalizeId(studentId));
+export const findStudent = (studentId) => findById(db().students, 'student_id', studentId);
 
 const scopeOf = (role, id, students) => {
   switch (role) {
@@ -25,12 +30,11 @@ const scopeOf = (role, id, students) => {
 };
 
 export function resolveCaller({ callerId, role }) {
-  const id = normalizeId(callerId);
-  const scope = scopeOf(role, id, db().students);
+  const scope = scopeOf(role, callerId, db().students);
   if (scope === null) {
     throw forbidden(`The caller "${callerId}" is not a known ${role} in Alcovia, so no data can be shown.`);
   }
-  return { role, id, scope };
+  return { role, id: callerId, scope };
 }
 
 export function requireStudent(studentId) {

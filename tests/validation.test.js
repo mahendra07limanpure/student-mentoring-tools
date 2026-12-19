@@ -29,13 +29,14 @@ test('valid arguments reach the handler untouched', async () => {
   assert.deepEqual(data, { seen: { student_id: 'ST001' } });
 });
 
-test('an unknown extra argument is stripped, not treated as an argument', async () => {
-  const data = await runTool('scratch_tool', {
+test('an unknown extra argument is refused, never treated as an argument', async () => {
+  const promise = runTool('scratch_tool', {
     callerId: 'ST001',
     role: 'teen',
     args: { student_id: 'ST001', role: 'coach', caller_id: 'P001' },
   });
-  assert.deepEqual(data, { seen: { student_id: 'ST001' } });
+  assert.equal(await codeOf(promise), 'invalid_request');
+  await assert.rejects(promise, /role/);
 });
 
 test('a missing required argument is invalid_request and names the field', async () => {
@@ -68,6 +69,7 @@ test('GET /tools shows a JSON schema with descriptions and required fields', () 
   const listed = listTools().find((tool) => tool.name === 'scratch_tool');
   assert.equal(listed.description, scratch.description);
   assert.equal(listed.parameters.type, 'object');
+  assert.equal(listed.parameters.additionalProperties, false, 'unknown arguments are advertised as refused');
   assert.deepEqual(listed.parameters.required, ['student_id']);
   assert.equal(listed.parameters.properties.student_id.description, 'The student id, e.g. ST001.');
   assert.deepEqual(listed.parameters.properties.status.enum, ['upcoming', 'past']);

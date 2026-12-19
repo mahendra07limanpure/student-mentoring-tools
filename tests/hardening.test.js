@@ -128,7 +128,7 @@ test('rescheduling does not change the session status, mentor or duration', asyn
   assert.equal(body.data.session.session_id, original.session_id);
 });
 
-test('args carrying object-shaped or prototype keys are treated as absent, never as identity', async () => {
+test('extra keys inside args, including identity and prototype keys, are refused', async () => {
   const { body } = await api.call('log_feedback', 'ST010', 'teen', {
     student_id: 'ST010',
     text: 'Normal feedback.',
@@ -137,9 +137,11 @@ test('args carrying object-shaped or prototype keys are treated as absent, never
     __proto__: { polluted: true },
     constructor: { prototype: { polluted: true } },
   });
-  assert.equal(body.ok, true);
-  assert.deepEqual(body.data, { feedback: { feedback_id: 'FB-0001', student_id: 'ST010' } });
+  assert.equal(body.ok, false);
+  assert.equal(body.error.code, 'invalid_request');
   assert.equal({}.polluted, undefined);
+  // Nothing was recorded and the caller is still only themself.
+  assert.deepEqual(await logLines(), []);
   const listed = await api.call('list_students', 'ST010', 'teen');
   assert.deepEqual(listed.body.data.students.map((student) => student.student_id), ['ST010']);
 });

@@ -55,9 +55,14 @@ test('a coach gets a roadmap for an assigned student', async () => {
   assert.equal(body.data.goals.length, 2);
 });
 
-test('a student id can be given in any letter case', async () => {
-  const { body } = await api.call('get_roadmap', 'ST001', 'teen', { student_id: ' st001 ' });
-  assert.equal(body.data.student_id, 'ST001');
+test('an identity only matches exactly, never by letter case', async () => {
+  const lower = await api.call('get_roadmap', 'ST001', 'teen', { student_id: 'st001' });
+  assert.equal(lower.body.ok, false);
+  assert.equal(lower.body.error.code, 'not_found');
+  const lowerCaller = await api.call('get_roadmap', 'st001', 'teen', { student_id: 'ST001' });
+  assert.equal(lowerCaller.body.error.code, 'forbidden');
+  const exact = await api.call('get_roadmap', 'ST001', 'teen', { student_id: 'ST001' });
+  assert.equal(exact.body.data.student_id, 'ST001');
 });
 
 test('a student with no roadmap on file is not_found, not an empty roadmap', async () => {

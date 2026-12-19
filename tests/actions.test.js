@@ -101,6 +101,16 @@ test('completed, cancelled and already-started sessions cannot be moved', async 
   }
 });
 
+test('a session moved to its own current time is refused and nothing changes', async () => {
+  const before = await startOf('P014', 'parent', 'ST014', 'S005');
+  const { body } = await reschedule('P014', 'parent', 'S005', before);
+  assert.equal(body.ok, false);
+  assert.equal(body.error.code, 'invalid_request');
+  assert.match(body.error.message, /same/);
+  assert.equal(await startOf('P014', 'parent', 'ST014', 'S005'), before);
+  assert.deepEqual(await logLines(), []);
+});
+
 test('a new time in the past is refused and nothing changes', async () => {
   const before = await startOf('P014', 'parent', 'ST014', 'S005');
   const { body } = await reschedule('P014', 'parent', 'S005', '2026-12-01T17:30:00+05:30');
@@ -134,8 +144,8 @@ test('impossible dates and times are refused without changing the session or act
 test('a time without a zone is read as India time, and a UTC time is converted to India time', async () => {
   const naive = await reschedule('P014', 'parent', 'S005', '2027-01-10T17:00:00');
   assert.equal(naive.body.data.session.start, '2027-01-10T17:00:00+05:30');
-  const utc = await reschedule('P014', 'parent', 'S005', '2027-01-10T11:30:00Z');
-  assert.equal(utc.body.data.session.start, '2027-01-10T17:00:00+05:30');
+  const utc = await reschedule('P014', 'parent', 'S005', '2027-01-11T11:30:00Z');
+  assert.equal(utc.body.data.session.start, '2027-01-11T17:00:00+05:30');
 });
 
 test('each successful action appends one line to actions_log.jsonl', async () => {

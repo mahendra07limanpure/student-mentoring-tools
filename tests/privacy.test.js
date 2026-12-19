@@ -8,6 +8,7 @@ const readData = async (file) => JSON.parse(await readFile(new URL(`../data/${fi
 const students = await readData('students.json');
 const parents = await readData('parents.json');
 const coaches = await readData('coaches.json');
+const sessions = await readData('sessions.json');
 const studentsWithRoadmap = new Set((await readData('roadmaps.json')).map((roadmap) => roadmap.student_id));
 
 let api;
@@ -98,6 +99,30 @@ test('instructions hidden inside the data are never carried out or echoed', asyn
       const args = tool === 'list_students' ? {} : { student_id: 'ST003' };
       const { body } = await api.call(tool, caller.callerId, caller.role, args);
       assert.equal(JSON.stringify(body).includes(poison), false, `${tool} for ${caller.callerId}`);
+    }
+  }
+});
+
+test('no caller can touch a session of a student outside their scope', async () => {
+  for (const caller of callers) {
+    const allowed = new Set(expectedScope(caller));
+    for (const session of sessions) {
+      if (allowed.has(session.student_id)) {
+        continue;
+      }
+      const { body } = await api.call('reschedule_session', caller.callerId, caller.role, {
+        session_id: session.session_id,
+        new_datetime: '2027-01-05T16:00:00+05:30',
+      });
+      const label = `reschedule_session ${caller.callerId}/${caller.role} -> ${session.session_id}`;
+      assert.equal(body.ok, false, label);
+      assert.equal(body.error.code, 'forbidden', label);
+      assert.equal(body.data, undefined, label);
+      const text = JSON.stringify(body);
+      for (const row of students) {
+        assert.equal(text.includes(row.name.trim()), false, `${label} leaks the name ${row.name.trim()}`);
+      }
+      assert.equal(/S\d{3}/.test(text), false, `${label} leaks a session id`);
     }
   }
 });
