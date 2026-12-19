@@ -14,11 +14,12 @@ export function defineTool(tool) {
 }
 
 export function listTools() {
-  return [...registry.values()].map(({ name, description, argsSchema }) => ({
-    name,
-    description,
-    parameters: z.toJSONSchema(argsSchema, { io: 'input' }),
-  }));
+  return [...registry.values()].map(({ name, description, argsSchema }) => {
+    const schema = { ...z.toJSONSchema(argsSchema, { io: 'input' }), additionalProperties: false };
+    // One schema, published under both names: the brief does not fix which one a
+    // reader expects, and unknown arguments are refused (additionalProperties: false).
+    return { name, description, input_schema: schema, parameters: schema };
+  });
 }
 
 const describeIssues = (issues) =>

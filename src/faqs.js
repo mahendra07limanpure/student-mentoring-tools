@@ -6,7 +6,9 @@ const STOPWORDS = new Set([
   'will', 'with', 'would', 'you', 'your',
 ]);
 
-// A query word that means the same as a word the FAQs actually use.
+// A query word that means the same as a word the FAQs actually use. Money words
+// are deliberately absent: no FAQ states a price, so "fee" and "cost" must be
+// able to return nothing rather than be answered with a payment entry.
 const SYNONYMS = new Map([
   ['move', 'reschedule'],
   ['moves', 'reschedule'],
@@ -15,8 +17,10 @@ const SYNONYMS = new Map([
   ['postpone', 'reschedule'],
   ['postponed', 'reschedule'],
   ['postponement', 'reschedule'],
-  ['rescheduled', 'reschedule'],
-  ['rescheduling', 'reschedule'],
+  ['shift', 'reschedule'],
+  ['shifts', 'reschedule'],
+  ['shifted', 'reschedule'],
+  ['shifting', 'reschedule'],
   ['refunds', 'refund'],
   ['refunded', 'refund'],
   ['cancel', 'cancellation'],
@@ -24,15 +28,46 @@ const SYNONYMS = new Map([
   ['canceled', 'cancellation'],
 ]);
 
-// At least this share of the query's words must appear in an entry, so one
-// shared word can never drag in an unrelated answer.
-const MIN_COVERAGE = 0.6;
+// Words whose inflections are not regular enough for the rules below.
+const IRREGULAR = new Map([
+  ['paused', 'pause'],
+  ['pauses', 'pause'],
+  ['pausing', 'pause'],
+  ['missed', 'miss'],
+  ['misses', 'miss'],
+  ['missing', 'miss'],
+  ['monthly', 'month'],
+  ['months', 'month'],
+  ['children', 'child'],
+  ['times', 'time'],
+  ['fees', 'fee'],
+  ['rescheduled', 'reschedule'],
+  ['reschedules', 'reschedule'],
+  ['rescheduling', 'reschedule'],
+]);
 
-const normalizeQuestion = (question) =>
-  question
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+// Words that describe what every conversation is about, so they never justify a
+// match on their own: a query built only from these has no answer.
+const GENERIC = new Set(['programm', 'program', 'alcovia', 'session', 'child', 'student', 'mentor', 'coach', 'time', 'parent']);
+
+/** Light stemming, so pause/paused/pausing and miss/missed/misses agree. */
+export const stem = (word) => {
+  const known = IRREGULAR.get(word);
+  if (known !== undefined) {
+    return stem(known);
+  }
+  let stemmed = word;
+  if (stemmed.length > 5 && stemmed.endsWith('ing')) {
+    stemmed = stemmed.slice(0, -3);
+  } else if (stemmed.length > 4 && stemmed.endsWith('ed')) {
+    stemmed = stemmed.slice(0, -2);
+  } else if (stemmed.length > 3 && stemmed.endsWith('s') && !stemmed.endsWith('ss')) {
+    stemmed = stemmed.slice(0, -1);
+  }
+  return stemmed.length > 3 && stemmed.endsWith('e') ? stemmed.slice(0, -1) : stemmed;
+};
+
+const normalize = (word) => stem(SYNONYMS.get(word) ?? word);
 
 export const tokensOf = (text) =>
   text
@@ -41,17 +76,23 @@ export const tokensOf = (text) =>
     .replace(/\bmoney\s*back\b/g, ' refund ')
     .split(/[^a-z0-9]+/)
     .filter((token) => token.length > 1 && !STOPWORDS.has(token))
-    .map((token) => SYNONYMS.get(token) ?? token);
+    .map(normalize);
 
-const wordsOf = (text) => new Set(tokensOf(text));
+const normalizeQuestion = (question) =>
+  question
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const questionTokensOf = (faq) => new Set(tokensOf(faq.question));
 
 const countMatches = (tokens, text) => {
-  const words = wordsOf(text);
+  const words = new Set(tokensOf(text));
   return tokens.filter((token) => words.has(token)).length;
 };
 
 const coverageOf = (faq, tokens) => {
-  const words = new Set([...wordsOf(faq.question), ...wordsOf(faq.answer)]);
+  const words = new Set([...tokensOf(faq.question), ...tokensOf(faq.answer)]);
   const distinct = new Set(tokens);
   const matched = [...distinct].filter((token) => words.has(token)).length;
   return matched / distinct.size;
@@ -79,14 +120,41 @@ export function withoutSuperseded(faqs) {
   return faqs.filter((faq) => newest.get(normalizeQuestion(faq.question)) === faq);
 }
 
+/**
+ * The word a query hangs on: the rarest content word that some FAQ actually asks
+ * about. "reschedule"/"refund" pin the question down; "session"/"mentor" never do,
+ * and a query made only of generic or unknown words has no answer at all.
+ */
+const gateTokenOf = (faqs, tokens) => {
+  const questions = faqs.map(questionTokensOf);
+  const frequency = (token) => questions.filter((words) => words.has(token)).length;
+  const candidates = [...new Set(tokens)]
+    .filter((token) => !GENERIC.has(token))
+    .map((token) => ({ token, count: frequency(token), order: tokens.indexOf(token) }))
+    .filter((candidate) => candidate.count > 0);
+  if (candidates.length === 0) {
+    return null;
+  }
+  candidates.sort((left, right) => left.count - right.count || left.order - right.order);
+  return candidates[0].token;
+};
+
 export function rankFaqs(faqs, query) {
   const tokens = tokensOf(query);
-  return withoutSuperseded(faqs)
+  const entries = withoutSuperseded(faqs);
+  const gate = gateTokenOf(entries, tokens);
+  if (gate === null) {
+    return [];
+  }
+  return entries
+    .filter((faq) => questionTokensOf(faq).has(gate))
     .map((faq) => ({ faq, score: scoreOf(faq, tokens), coverage: coverageOf(faq, tokens) }))
-    .filter((entry) => entry.score > 0 && entry.coverage >= MIN_COVERAGE)
     .sort((left, right) => {
       if (left.score !== right.score) {
         return right.score - left.score;
+      }
+      if (left.coverage !== right.coverage) {
+        return right.coverage - left.coverage;
       }
       const updated = right.faq.updated_at.localeCompare(left.faq.updated_at);
       return updated !== 0 ? updated : left.faq.faq_id.localeCompare(right.faq.faq_id);

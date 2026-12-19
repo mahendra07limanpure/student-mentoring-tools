@@ -40,6 +40,14 @@ test('GET /tools lists all eight tools with a usable description and schema', as
   for (const tool of tools) {
     assert.ok(tool.description.length > 120, `${tool.name} needs a description a model can act on`);
     assert.equal(tool.parameters.type, 'object');
+    assert.deepEqual(tool.input_schema, tool.parameters, `${tool.name} publishes one schema under both names`);
+    assert.equal(tool.parameters.additionalProperties, false, `${tool.name} refuses unknown arguments`);
+    const required = tool.parameters.required ?? [];
+    assert.ok(Array.isArray(required), `${tool.name} lists its required fields`);
+    assert.ok(required.length > 0 || tool.name === 'list_students', `${tool.name} requires its arguments, none of which are optional`);
+    for (const field of required) {
+      assert.ok(field in tool.parameters.properties, `${tool.name}.${field} is required but not described`);
+    }
     for (const [field, schema] of Object.entries(tool.parameters.properties)) {
       assert.ok(schema.description && schema.description.length > 10, `${tool.name}.${field} needs a description`);
     }

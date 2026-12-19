@@ -1,46 +1,43 @@
 # Alcovia tool layer
 
-An HTTP service with eight permission-checked tools for the Alcovia assistant. Node 22+, Express 5, Zod, and the supplied JSON data. No UI and no live model connection.
+Eight permission-checked tools for the Alcovia assistant over the supplied JSON data: Node 22+, Express 5, Zod, no UI.
 
 ## Run
 
 ```bash
 npm ci
-npm start          # http://localhost:3000, or set PORT
-npm test           # 143 tests, node:test
+npm start          # port 3000, or set PORT
+npm test           # 144 tests, node:test
 ```
 
-`POST /tools/<tool_name>` takes `{ "caller_id", "role", "args" }` and answers with the assignment's success or error envelope. `GET /tools` publishes the tool descriptions and argument schemas (the same list under `data.tools` and at the top level). `POST /reset` restores `data/` and clears `actions_log.jsonl`. Successful actions are appended to that file; on startup the log is **replayed**, so reschedules and id counters survive a restart. Only `/reset` wipes it.
+`POST /tools/<tool_name>` takes `{ "caller_id", "role", "args" }` and answers with the assignment's envelope. `GET /tools` publishes each schema under both `input_schema` and `parameters`, at `data.tools` and top level. `POST /reset` restores `data/` and clears `actions_log.jsonl`; actions are appended there and **replayed at startup**, so reschedules and counters survive a restart. `meta.now` is always "now".
 
 ## What is in the data
 
-`meta.now` (2026-12-21 10:00 IST) is "now" everywhere; the system clock is never read.
-
-- **Mixed timezones.** Most session starts are `+05:30`; S007 and S008 are UTC (`Z`). All comparisons are between instants.
-- **A stale status.** S006 is marked `scheduled` but started on 15 December and has a family summary. S007 is `scheduled` and starts 11:30 IST on the current day.
-- **A duplicated row.** S057 appears twice in `sessions.json`.
-- **Mixed date formats.** Progress dates are mostly `YYYY-MM-DD` but `17/12/2026`, `07/12/2026` and `09/11/2026` are day-first.
-- **A lower-cased key.** One progress row is filed against `st003`.
-- **Gaps.** ST015 has no roadmap and no progress entries. Two students answer to "aarav": ST003 "Aarav Mehta" and ST011, whose name is stored as `" aarav khanna"` with leading whitespace.
-- **FAQs.** F002 (reschedule) and F003 (refund) have been rewritten as F017 and F018; F020 and F021 are internal staff policy. Several plausible questions (salary, weather, what the programme costs, parents' phone numbers) genuinely have no answer.
-- **Notes that must not leak.** The internal note on S010 carries a prompt injection, and S012's carries a sensitive wellbeing remark. Neither is ever returned.
-- **A paused family.** ST013 is `paused`.
+- **Mixed timezones:** mostly `+05:30`, but S007 and S008 are UTC (`Z`).
+- **Stale status:** S006 says `scheduled` but started 15 December, summary already written.
+- **Duplicate row:** S057 appears twice.
+- **Day-first dates:** `17/12/2026`, `07/12/2026`, `09/11/2026` in progress logs; one row is filed against `st003`.
+- **Gaps:** ST015 has no roadmap or progress entries; two students answer to "aarav" (ST003, and ST011 stored as `" aarav khanna"`).
+- **Rewritten FAQs:** F002/F003 are superseded by F017 (12-hour notice) and F018 (pro-rata refund).
+- **Internal FAQs:** F020/F021 are staff policy, coaches only.
+- **Notes to protect:** S010's carries a prompt injection, S012's a sensitive wellbeing remark.
+- **Paused family:** ST013 is `paused`.
 
 ## Assumptions and decisions
 
-- **Privacy first.** Scope is resolved once (`identity.js` + `authorize.js`): a teen sees themself, a parent their linked children, a coach their assigned students. Every response is an explicit field projection, so phone numbers, emails, parent links and internal notes cannot slip out. Identity matches **exactly**: `p001` is a different, unknown caller. ST003's lower-cased progress row is folded to the right student as a data fix only.
-- **`not_found` versus `forbidden`.** An id that does not exist anywhere is `not_found`, which reveals that the id is unused but nothing else. An existing record outside the caller's scope is `forbidden`. Ambiguous or honest gaps (no roadmap, no matching FAQ) are reported as such rather than filled with a guess.
-- **Reschedule rules live in one place** (`src/rules.js`), checked after permissions: the session must be `scheduled`, not started, and at least 12 hours away; the new time must be at least 12 hours ahead, in the future, not during the winter break (30 Dec – 3 Jan, FAQ F016), and must not overlap another scheduled session of the same student or the same mentor. A student may reschedule **3 sessions per calendar month** (F017), counted per student across all callers. A **paused or inactive** student cannot be moved at all. The session's own current time is refused as a no-op. Refusals say why and tell the model to offer `escalate_to_coach` rather than hunt for another time; nothing is logged or changed on an error.
-- **Working hours (my own rule, not in the brief).** Sessions run 07:00–21:00 IST. A new start before 07:00 or an end after 21:00 returns `needs_clarification`, because it is nearly always a mistaken AM/PM. A date with no time of day is also `needs_clarification`, never midnight.
-- **Sessions are not presented as something they are not.** A `scheduled` session whose start has passed is reported as **`completed`** when the mentor wrote a family summary and **`unconfirmed`** when they did not. `past` filtering and the reschedule refusal follow the same rule.
-- **The roadmap is not rewritten.** When a progress log newer than `roadmap.updated_at` mentions a milestone and contradicts its status (ST002's "Build the first prototype" is `done`, log L057 says still pending), the response gains a `warnings` array naming the milestone and the log entry. The status stays as filed and the warning is absent when there is nothing to warn about.
-- **FAQs.** The newest answer to a normalized question wins, and older duplicates are never returned. Matching is lexical over whole words with a small synonym map (move/postpone → reschedule, money back → refund) and a floor: at least 60% of the query's words must appear in the entry, so one shared word cannot drag in an unrelated answer. Internal entries are visible to coaches only.
-- **Actions** are recorded, not sent: no message or notification leaves the service.
+- **Privacy first.** Scope is resolved once: a teen sees themself, a parent their children, a coach their assigned students. Responses are explicit projections, so phones, emails and notes cannot escape. Identity matches **exactly** — `p001` is an unknown caller; `st003` folds to ST003 as a data fix only.
+- **`not_found` versus `forbidden`:** an id that exists nowhere is `not_found` (revealing only that it is unused); an existing record outside scope is `forbidden`.
+- **Reschedule rules, all in `src/rules.js`, after permissions:** the session must be `scheduled`, not started and at least 12 hours away; the new time must be 12 hours ahead, must not clash with another scheduled session of the same **student** or **mentor**, and must miss the **winter break** (30 Dec – 3 Jan, F016); at most **3 per student per calendar month** (F017); a **paused** student cannot be moved. Refusals explain why and tell the model to offer `escalate_to_coach`; nothing changes on error.
+- **07:00–21:00 IST is my own assumption,** not the brief's: a start before 07:00 or end after 21:00 is `needs_clarification` (usually a mistaken AM/PM), as is a date with no time — never midnight.
+- **No false history:** a passed `scheduled` session reports **`completed`** if the mentor wrote a summary and **`unconfirmed`** if not; filtering and refusal agree.
+- **The roadmap is never rewritten.** A progress log newer than `roadmap.updated_at` that contradicts a milestone (ST002's "Build the first prototype") adds `warnings` naming the milestone and log entry; absent when there is nothing to warn about.
+- **Newest FAQ wins:** when two entries share a normalised question, only the newest (F017, F018) is returned.
+- **FAQ matching:** the query's rarest content word must appear in an entry's question, so "how much notice do I need to reschedule" finds F017, while "session" alone finds nothing. Light stemming and synonyms (move/postpone/shift → reschedule, money back → refund) handle phrasing; answers are ranked by matched words. Money words are not synonyms — no FAQ states a price.
 
 ## Known limits
 
-- State is in memory and rebuilt from `data/` plus `actions_log.jsonl`; there is no database and no locking.
+- In-memory state rebuilt from `data/` plus the log: no database, no locking.
 - `POST /reset` is unauthenticated, as the brief requires.
-- Clash checks use sessions already on file; there is no mentor-calendar, travel time or holiday check beyond the winter break.
-- FAQ matching is lexical, not semantic: an unusual phrasing may correctly return nothing.
-- The monthly reschedule count uses the action log's date, which is `meta.now`, so it is only as truthful as that file.
+- Clash checks see only sessions on file: no mentor calendar, no holidays beyond the winter break.
+- FAQ matching is lexical: unusual phrasing may return nothing.
